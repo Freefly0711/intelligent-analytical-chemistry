@@ -17,14 +17,17 @@ MAX_C = 10.0
 FIELDS = 'id,role,c,A,D,unit,method'.split(',')
 
 
+VOLUMES = ['aliquot_mL', 'final_mL']
+
+
 def check_units(rows):
     if not rows:
         raise ValueError('没有数据')
     ids = set()
     groups = {'std': [], 'sample': [], 'qc': []}
     for raw in rows:
-        if set(raw) != set(FIELDS) or None in raw.values():
-            raise ValueError('请核对七列字段与行宽')
+        if list(raw) not in (FIELDS, FIELDS + VOLUMES) or None in raw.values():
+            raise ValueError('请核对字段与行宽')
         r = {k: v.strip() for k, v in raw.items()}
         if not r['id'] or r['id'] in ids:
             raise ValueError('空编号或编号重复')
@@ -91,6 +94,18 @@ def verify(x, y, sample, qc, k, b, diagnostic):
     if not np.allclose([k, b, c * D, q], other,
                        rtol=1e-9, atol=1e-10):
         raise ValueError('复算不一致')
+    if 'aliquot_mL' in sample:
+        v, end = (float(sample[key]) for key in VOLUMES)
+        if not np.isfinite([v, end]).all() or not 0 < v <= end:
+            raise ValueError('请核对移取与定容体积')
+        rebuilt = end / v
+        if not np.isfinite(rebuilt):
+            raise ValueError('体积比无效')
+        diagnostic.update(D_recorded=D, D_from_volumes=rebuilt)
+        if not np.isclose(D, rebuilt, rtol=1e-9, atol=0):
+            raise ValueError('稀释倍数与原始体积不符')
+    else:
+        diagnostic['D_check'] = '未提供体积，须人工查原始记录'
     lo, hi = min(x) - 1e-10, max(x) + 1e-10
     if not all(lo <= v <= hi for v in (c, q, ref)):
         raise ValueError('超出教学校准范围')
@@ -125,7 +140,7 @@ def main(src):
     audit_log.clear()
     folder = Path(mkdtemp(prefix='ch16_', dir=src.parent))
     versions = dict(python=sys.version.split()[0], numpy=np.__version__,
-                    matplotlib=matplotlib.__version__, rules='16.1')
+                    matplotlib=matplotlib.__version__, rules='16.2')
     report = dict(source=src.name, versions=versions, status='暂停',
                   result=None, diagnostic={}, log=audit_log,
                   qc_limit_pct=LIMIT, max_mg_L=MAX_C, unit='mg/L',
@@ -133,7 +148,7 @@ def main(src):
     try:
         with src.open(encoding='utf-8-sig', newline='') as f:
             reader = csv.DictReader(f)
-            if reader.fieldnames != FIELDS:
+            if reader.fieldnames not in (FIELDS, FIELDS + VOLUMES):
                 raise ValueError('CSV 表头或顺序错误')
             report['facts'] = list(reader)
         data = call_tool('check_units', {'rows': report['facts']})

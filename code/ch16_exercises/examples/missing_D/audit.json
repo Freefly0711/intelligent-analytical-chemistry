@@ -4,14 +4,14 @@
     "python": "3.12.14",
     "numpy": "2.5.5",
     "matplotlib": "3.11.2",
-    "rules": "16.1"
+    "rules": "16.2"
   },
   "status": "暂停",
   "result": null,
   "diagnostic": {},
   "log": [
     {
-      "utc": "2026-12-25T13:02:20.244964+00:00",
+      "utc": "2026-12-31T08:09:22.204998+00:00",
       "tool": "check_units",
       "params": [
         "rows"

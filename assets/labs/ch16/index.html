@@ -183,13 +183,13 @@ main{padding:0 10px 20px}.grid{grid-template-columns:1fr}.stat{padding:0 8px}.st
 <p class="read">仅使用模拟教学数据。网页以六个标准点拟合直线，无仪器连接，不上传数据。真实限值以分析方法为准。</p></footer>
 <article class="stage" id="files"><h2>复现实验　导入教学 CSV</h2>
 <label>使用配套的 pass.csv 或 qc_fail.csv，自动拟合并载入记录。<input type="file" id="csv" accept=".csv"></label>
-<p id="note" class="read" role="status">仅支持本章的七列表头与六个标准浓度。滑块可在导入后修改记录。切换预设会恢复原始校准。</p>
+<p id="note" class="read" role="status">仅支持本章的七列或九列表头与六个标准浓度。滑块可在导入后修改记录。切换预设会恢复原始校准。</p>
 <button id="export">导出本次核验 JSON</button><button id="sample">下载示例 CSV</button>
 </article>
 </div></main><script>
 
 const el=id=>document.getElementById(id),fields=['a','q','d'],cases=[
-['正常样品',.520,.4216,5],['质控超限',.520,.470,5],['超量程',1.220,.4216,5],['缺少倍数',.520,.4216,''],['临界偏差',.520,.440,5]];
+['正常样品',.520,.4216,5],['质控超限',.520,.470,5],['超量程',1.220,.4216,5],['缺少倍数',.520,.4216,''],['−5.025%',.520,.3999,5],['−5.000%',.520,.4000,5],['+5.000%',.520,.4400,5],['+5.025%',.520,.4401,5]];
 const initY=[.021,.218,.421,.621,.818,1.021],xs=[0,2,4,6,8,10];
 let ys=initY,k,b,r2,last,source='内置模拟记录';
 function fit(y){
@@ -238,7 +238,9 @@ const pending=!Object.values(review).every(Boolean);
 let [a,q,d]=fields.map(k=>el(k).valueAsNumber);
 for(let k of ['a','q'])el('s'+k).value=el(k).value;
 const {c,qc,bias,value,reason:issue}=evaluate(a,q,d);
-const reason=blocked||issue||(pending&&choice==='yes'?'请先逐项完成人工核验。':'');
+const rebuilt=record.D_from_volumes;
+const mismatch=rebuilt!=null&&Math.abs(rebuilt-d)>1e-9*rebuilt;
+const reason=blocked||issue||(mismatch?'录入倍数与原始体积不符，重建 D = '+rebuilt+'。':'')||(pending&&choice==='yes'?'请先逐项完成人工核验。':'');
 const fmt=v=>Number.isFinite(v)?v.toFixed(3)+' mg/L':'—';
 el('c').textContent=blocked?'—':fmt(c);el('orig').textContent=!blocked&&d>=1?fmt(value):'—';
 el('bias').textContent=!blocked&&Number.isFinite(bias)?(bias>0?'+':'')+bias.toFixed(3)+'%':'—';
@@ -276,16 +278,19 @@ try{
 if(file.size>50000)throw Error('文件过大');
 let rows=(await file.text()).trim().split(/\r?\n/);
 if(ticket!==revision)return;
-if(rows.shift()!=='id,role,c,A,D,unit,method'||rows.length!==8)throw Error('需要七列，六个标准、一个质控和一个样品');
+const header=rows.shift(), base='id,role,c,A,D,unit,method';
+const volumes=header===base+',aliquot_mL,final_mL';
+if((!volumes&&header!==base)||rows.length!==8)throw Error('需要七列或九列，六个标准、一个质控和一个样品');
 let data=rows.map(t=>t.split(',').map(v=>v.trim()));
 const numeric=v=>/^[+-]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:e[+-]?[0-9]+)?$/i.test(v)&&Number.isFinite(Number(v));
 if(data.some(v=>!numeric(v[3])||(v[1]!=='sample'&&!numeric(v[2]))||(v[1]==='sample'&&v[4]&&!numeric(v[4]))))throw Error('数值格式不正确。');
-if(new Set(data.map(v=>v[0])).size!==8||!data.every(v=>v.length===7&&v[0].trim()&&v[5]==='mg/L'&&v[6].trim()&&v[6]===data[0][6]&&v[3].trim()&&+v[3]>=0&&+v[3]<=1.4))throw Error('核对编号、方法、单位及吸光度（0–1.4）');
+if(new Set(data.map(v=>v[0])).size!==8||!data.every(v=>v.length===(volumes?9:7)&&v[0].trim()&&v[5]==='mg/L'&&v[6].trim()&&v[6]===data[0][6]&&v[3].trim()&&+v[3]>=0&&+v[3]<=1.4))throw Error('核对编号、方法、单位及吸光度（0–1.4）');
 let std=data.filter(v=>v[1]==='std').sort((a,b)=>a[2]-b[2]),qc=data.find(v=>v[1]==='qc'),u=data.find(v=>v[1]==='sample');
 if(!u||!qc||+qc[2]!==4||std.length!==6||!std.every((v,i)=>v[2].trim()&&+v[2]===xs[i])||(u[4]&&!Number.isFinite(+u[4])))throw Error('需标准浓度 0、2、4、6、8、10 和标称 4 mg/L 的质控');
-fit(std.map(v=>+v[3]));source=file.name;record={sample:u[0],qc:qc[0],method:u[6],rows:data};blocked='';edited=false;
+if(volumes&&(!numeric(u[7])||!numeric(u[8])||+u[7]<=0||+u[8]<+u[7]||!Number.isFinite(u[8]/u[7])))throw Error('请核对移取与定容体积');
+fit(std.map(v=>+v[3]));source=file.name;record={sample:u[0],qc:qc[0],method:u[6],rows:data,D_from_volumes:volumes?u[8]/u[7]:null};blocked='';edited=false;
 el('a').value=u[3];el('q').value=qc[3];el('d').value=u[4];[...el('cases').children].forEach(v=>v.setAttribute('aria-pressed',false));draw();
-el('note').textContent='已拟合 '+file.name+'。查看上方曲线与残差，检查后再签发。'
+el('note').textContent='已拟合 '+file.name+(volumes?'。按体积重建 D = '+record.D_from_volumes:'。无体积列，请人工核对 D。')
 }catch(e){if(ticket!==revision)return;
 this.value='';fields.forEach(id=>el(id).value='');[...el('cases').children].forEach(v=>v.setAttribute('aria-pressed',false));
 lock('导入失败，已暂停。'+e.message+' 请重新导入或主动重置。');draw();el('note').textContent=blocked;

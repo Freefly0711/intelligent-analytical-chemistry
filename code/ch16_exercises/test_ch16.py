@@ -17,6 +17,7 @@ import ch16
 class AuditTests(unittest.TestCase):
     def test_examples(self):
         for case, response, expected in [
+            ("volume_error", "y", "稀释倍数与原始体积不符"), ("volume_ok", "y", 25.0),
             ("pass", "y", 25.0), ("limit", "y", 25.0),
             ("manual_hold", "n", "人工"), ("qc_fail", "y", "质控偏差"),
             ("range_fail", "y", "超出"), ("missing_D", "y", "缺失")
@@ -36,6 +37,27 @@ class AuditTests(unittest.TestCase):
                     self.assertEqual(result, 1)
                     self.assertIsNone(report["result"])
                     self.assertIn(expected, report["reason"])
+
+    def test_signed_limits(self):
+        import csv
+        with (HERE / 'pass.csv').open(encoding='utf8') as f:
+            data = ch16.check_units(list(csv.DictReader(f)))
+        fit = ch16.fit_model(data['x'], data['y'])
+        for absorbance, bias, allowed in [
+            ('0.3999', -5.025, False), ('0.4000', -5, True),
+            ('0.4400', 5, True), ('0.4401', 5.025, False)
+        ]:
+            with self.subTest(A=absorbance):
+                data['qc']['A'] = absorbance
+                log = {}
+                def run():
+                    return ch16.verify(**data, k=fit['k'], b=fit['b'], diagnostic=log)
+                if allowed:
+                    self.assertEqual(run(), 25)
+                else:
+                    with self.assertRaisesRegex(ValueError, '质控偏差'):
+                        run()
+                self.assertAlmostEqual(log['bias_pct'], bias)
 
     def test_permissions_and_order(self):
         for tool in ("write_device", "fit"):
