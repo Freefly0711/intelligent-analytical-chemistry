@@ -8,7 +8,7 @@
 </style>
 <main><header><div><small>CHAPTER 16　/　实验手册</small><h1>分析化学智能体</h1></div><div id="base"><button id="mini">35 个随堂实验</button><button id="big">7 个综合实验</button></div></header><nav></nav><div id="choices"></div>
 <article><small id="num"></small><h2></h2><p id="task"></p><div id="desk"><div id="tools"></div><div class="view" aria-live="polite"></div></div><div id="why"></div><div id="compare" hidden></div><footer><span>教学模拟 · 本地计算</span><div><button id="save">固定本次对照</button><button id="reset">重置</button><button id="next">下一实验 →</button></div></footer></article>
-<iframe hidden title="综合实验" id="large"></iframe></main>
+<iframe hidden title="综合实验" id="large" style="min-height:88vh"></iframe></main>
 <script>
 const $=q=>document.querySelector(q),L=[],fix=(n,d=2)=>n.toFixed(d),S=(name,items,val=0)=>[name,items.split('|'),val],R=(name,min,max,step,val)=>[name,min,max,step,val],add=(title,task,controls,calc)=>L.push({title,task,controls,calc}),
 bar=(k,x,m=100,u='%')=>'<div class="pair">'+k+'<b>'+x+u+'</b></div><div class="track"><i style="width:'+Math.max(0,Math.min(100,100*x/m))+'%"></i></div>',
@@ -109,7 +109,7 @@ function menu(){
  buttons('#choices',L.slice(group*5,group*5+5).map((d,j)=>'<b>'+number(group*5+j)+'</b>'+d.title),id%5,j=>load(group*5+j));
  $('#mini').setAttribute('aria-pressed',!big);$('#big').setAttribute('aria-pressed',big);
  $('#large').hidden=!big;$('article').hidden=$('#choices').hidden=big;
- if(big&&$('#large').contentWindow.switchSection)$('#large').contentWindow.switchSection(group+1)
+ if(big)$('#large').src='index.html#s'+(group+1)
 }
 $('#save').onclick=()=>{baseline=record;draw();$('#save').textContent='更新对照'};
 $('#tools').oninput=draw;$('#reset').onclick=()=>load(id);$('#next').onclick=()=>load((id+1)%35);
